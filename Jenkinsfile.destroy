@@ -1,0 +1,74 @@
+pipeline {
+    agent any
+
+    environment {
+        TF_IN_AUTOMATION = '1'
+        AWS_DEFAULT_REGION = 'ap-south-1'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Use Original Workspace') {
+            steps {
+                dir('/var/lib/jenkins/workspace/eks-jenkins') {
+                    sh '''
+                        echo "Workspace:"
+                        pwd
+                        ls -la
+                        test -f terraform.tfstate
+                    '''
+                }
+            }
+        }
+
+        stage('Verify Tools') {
+            steps {
+                dir('/var/lib/jenkins/workspace/eks-jenkins') {
+                    sh '''
+                        terraform version
+                        aws --version
+                    '''
+                }
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                dir('/var/lib/jenkins/workspace/eks-jenkins') {
+                    sh 'terraform init -no-color'
+                }
+            }
+        }
+
+        stage('Terraform Destroy') {
+            steps {
+                input message: 'Are you sure you want to destroy all Terraform-managed infrastructure?'
+                dir('/var/lib/jenkins/workspace/eks-jenkins') {
+                    sh 'terraform destroy -auto-approve -no-color'
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            echo 'Destroy pipeline finished.'
+        }
+        success {
+            echo 'Infrastructure destroyed successfully.'
+        }
+        failure {
+            echo 'Destroy pipeline failed. Check console output.'
+        }
+    }
+}
